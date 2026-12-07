@@ -48,17 +48,26 @@
           @csrf
           <div class="space-y-3">
             @foreach($activeTransfer['items'] ?? [] as $item)
-              @php $sentQty = (float) ($item['quantity'] ?? 0); @endphp
+              @php
+                $sentQty = (int) ($item['quantity'] ?? 0);
+                $sentBaseQty = (int) ($item['qty_base'] ?? $sentQty);
+                $baseUnitLabel = $item['base_unit_name'] ?? 'satuan dasar';
+              @endphp
               <div class="flat-surface-alt rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="min-w-0">
                   <div class="font-code text-xs font-bold" style="color: var(--wms-accent-text);">{{ $item['sku'] ?? '-' }}</div>
                   <div class="text-sm font-extrabold truncate">{{ $item['product_name'] ?? '-' }}</div>
-                  <div class="text-xs font-code" style="color: var(--wms-muted);">Dikirim: <strong>{{ $sentQty }} {{ $item['unit_name'] ?? 'Pcs' }}</strong></div>
+                  <div class="text-xs font-code" style="color: var(--wms-muted);">
+                    Dikirim: <strong>{{ $sentQty }} {{ $item['unit_name'] ?? 'Pcs' }}</strong>
+                    @if($sentBaseQty !== $sentQty)
+                      ({{ $sentBaseQty }} {{ $baseUnitLabel }})
+                    @endif
+                  </div>
                 </div>
 
                 <div class="sm:w-44 shrink-0">
-                  <label class="block text-xs font-bold mb-1" style="color: var(--wms-muted);">Qty Diterima ({{ $item['unit_name'] ?? '' }})</label>
-                  <input type="number" step="0.01" min="0" name="received[{{ $item['id'] }}]" value="{{ old("received.{$item['id']}", $sentQty) }}" required
+                  <label class="block text-xs font-bold mb-1" style="color: var(--wms-muted);">Qty Diterima ({{ $sentBaseQty !== $sentQty ? $baseUnitLabel : ($item['unit_name'] ?? $baseUnitLabel) }})</label>
+                  <input type="number" step="1" min="0" max="{{ $sentBaseQty }}" name="received[{{ $item['id'] }}]" value="{{ old("received.{$item['id']}", $sentBaseQty) }}" required
                          class="flat-input min-h-[48px] w-full rounded-lg px-3 py-2 text-sm font-code font-extrabold">
                 </div>
               </div>

@@ -103,7 +103,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label class="block text-xs font-bold mb-1" style="color: var(--wms-muted);">Qty diterima ({{ $item['unit_name'] ?? '' }})</label>
-                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][received_qty]" value="{{ old("items.{$idx}.received_qty", $remaining) }}"
+                    <input type="number" step="1" min="0" name="items[{{ $idx }}][received_qty]" value="{{ old("items.{$idx}.received_qty", $remaining) }}"
                            class="flat-input min-h-[48px] w-full rounded-lg px-3 py-2 text-sm font-code font-extrabold">
                   </div>
                   <div>

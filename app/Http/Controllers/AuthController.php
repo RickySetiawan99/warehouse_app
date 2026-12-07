@@ -37,6 +37,8 @@ class AuthController extends Controller
 
         $warehouses = $res['warehouses'] ?? [];
 
+        $request->session()->regenerate();
+
         session([
             'api_token' => $res['token'],
             'user' => $res['user'] ?? [],
@@ -70,9 +72,11 @@ class AuthController extends Controller
         return back()->with('success', 'Lokasi gudang aktif diperbarui.');
     }
 
-    public function logout()
+    public function logout(Request $request)
     {
         $this->api->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
         return redirect()->route('login')
             ->with('success', 'Berhasil keluar dari sesi gudang.');

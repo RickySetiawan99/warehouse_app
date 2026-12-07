@@ -16,7 +16,26 @@ class WarehouseApiService
 
     public function __construct()
     {
-        $this->baseUrl = rtrim((string) config('services.moderngrosir.url', 'http://127.0.0.1:8000/api'), '/');
+        $rawUrl = rtrim((string) config('services.moderngrosir.url', 'http://127.0.0.1:8000/api'), '/');
+        $parsed = parse_url($rawUrl);
+        $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+
+        if ($parsed === false
+            || ! in_array($scheme, ['http', 'https'], true)
+            || $host === ''
+            || isset($parsed['user'])
+            || isset($parsed['pass'])
+            || preg_match('/[\s<>]/', $rawUrl)
+        ) {
+            throw new \InvalidArgumentException('Konfigurasi MODERNGROSIR_API_URL tidak valid.');
+        }
+
+        if (app()->isProduction() && $scheme !== 'https' && ! in_array($host, ['127.0.0.1', 'localhost', '::1'], true)) {
+            throw new \InvalidArgumentException('MODERNGROSIR_API_URL wajib menggunakan HTTPS di environment production.');
+        }
+
+        $this->baseUrl = $rawUrl;
     }
 
     protected function client(): PendingRequest
@@ -35,6 +54,10 @@ class WarehouseApiService
     {
         if ($response->status() === 401) {
             Session::forget(['api_token', 'user', 'warehouses', 'active_warehouse_id']);
+            if (request()->hasSession()) {
+                Session::invalidate();
+                Session::regenerateToken();
+            }
             throw new ApiSessionExpired();
         }
     }

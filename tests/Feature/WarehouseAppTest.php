@@ -446,4 +446,102 @@ class WarehouseAppTest extends TestCase
             ->assertSessionHasErrors('email');
         $this->assertFalse(session()->has('api_token'));
     }
+
+    public function test_sec_2612_25_partial_inbound_submits_zero_qty_items_explicitly(): void
+    {
+        Http::fake([
+            '*/warehouse/inbound/po/5/receive' => Http::response([
+                'success' => true,
+                'message' => 'Penerimaan sebagian tersimpan.',
+                'price_alerts' => [],
+            ], 200),
+        ]);
+
+        $response = $this->withSession($this->warehouseSession())
+            ->post('/inbound/5/receive', [
+                'received_date' => '2026-12-07',
+                'items' => [
+                    ['item_id' => 50, 'product_id' => 101, 'received_qty' => 5],
+                    ['item_id' => 51, 'product_id' => 102, 'received_qty' => 0],
+                ],
+            ]);
+
+        $response->assertRedirect('/inbound/5')->assertSessionHas('success');
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/warehouse/inbound/po/5/receive')
+            && count($request['items']) === 2
+            && (int) $request['items'][0]['received_qty'] === 5
+            && (int) $request['items'][1]['received_qty'] === 0);
+    }
+
+    public function test_sec_2612_26_multi_unit_transfer_renders_and_submits_qty_base(): void
+    {
+        Http::fake([
+            '*/warehouse/transfers/3' => Http::response([
+                'id' => 3,
+                'transfer_number' => 'TRF-MULTI-01',
+                'from_warehouse' => ['id' => 1, 'name' => 'Gudang Pusat'],
+                'to_warehouse' => ['id' => 2, 'name' => 'Gudang Cabang'],
+                'status' => 'in_transit',
+                'items' => [
+                    [
+                        'id' => 301,
+                        'product_id' => 101,
+                        'product_name' => 'Gula Pasir 1kg',
+                        'sku' => 'SKU-GULA',
+                        'unit_name' => 'Dus',
+                        'base_unit_name' => 'Pcs',
+                        'quantity' => 10,
+                        'qty_base' => 120,
+                    ],
+                ],
+            ], 200),
+            '*/warehouse/transfers/in-transit*' => Http::response([
+                'data' => [
+                    ['id' => 3, 'transfer_number' => 'TRF-MULTI-01', 'from_warehouse' => ['name' => 'Gudang Pusat'], 'to_warehouse' => ['name' => 'Gudang Cabang'], 'total_items' => 1],
+                ],
+            ], 200),
+        ]);
+
+        $this->withSession($this->warehouseSession())
+            ->get('/transfers/3')
+            ->assertStatus(200)
+            ->assertSee('value="120"', false)
+            ->assertSee('Qty Diterima (Pcs)');
+    }
+
+    public function test_sec_2612_28_and_29_session_lifecycle_and_api_url_validation(): void
+    {
+        Http::fake([
+            '*/warehouse/login' => Http::response([
+                'token' => 'wms-token-xyz',
+                'user' => ['id' => 10, 'name' => 'Budi Gudang', 'email' => 'staf@grosera.id'],
+                'tenant' => ['name' => 'Grosera'],
+                'warehouses' => [['id' => 1, 'name' => 'Gudang Pusat']],
+            ], 200),
+            '*/warehouse/logout' => Http::response(['message' => 'Berhasil keluar.'], 200),
+        ]);
+
+        $this->get('/login')->assertStatus(200);
+        $preLoginSessionId = session()->getId();
+
+        $this->post('/login', [
+            'email' => 'staf@grosera.id',
+            'password' => 'secret123',
+        ])->assertRedirect('/');
+
+        $postLoginSessionId = session()->getId();
+        $this->assertNotSame($preLoginSessionId, $postLoginSessionId);
+
+        $preLogoutCsrf = csrf_token();
+        $this->post('/logout')->assertRedirect('/login');
+        $this->assertNotSame($postLoginSessionId, session()->getId());
+        $this->assertNotSame($preLogoutCsrf, csrf_token());
+
+        config(['services.moderngrosir.url' => 'http://api.grosera.test/api']);
+        $this->app['env'] = 'production';
+
+        $this->expectException(\InvalidArgumentException::class);
+        new \App\Services\WarehouseApiService();
+    }
 }

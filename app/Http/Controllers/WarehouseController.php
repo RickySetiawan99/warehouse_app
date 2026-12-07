@@ -140,17 +140,20 @@ class WarehouseController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'integer'],
             'items.*.product_id' => ['required', 'integer'],
-            'items.*.received_qty' => ['required', 'numeric', 'min:0'],
+            'items.*.received_qty' => ['required', 'integer', 'min:0'],
             'items.*.batch_number' => ['nullable', 'string', 'max:100'],
             'items.*.expiration_date' => ['nullable', 'date'],
         ]);
 
-        $filteredItems = collect($validated['items'])
-            ->filter(fn ($item) => (float) ($item['received_qty'] ?? 0) > 0)
+        $items = collect($validated['items'])
+            ->map(fn ($item) => array_merge($item, [
+                'received_qty' => (int) ($item['received_qty'] ?? 0),
+            ]))
             ->values()
             ->all();
 
-        if (empty($filteredItems)) {
+        $hasPositiveQty = collect($items)->contains(fn ($item) => $item['received_qty'] > 0);
+        if (! $hasPositiveQty) {
             return back()
                 ->withErrors(['inbound' => 'Masukkan minimal 1 barang dengan jumlah terima lebih dari 0.'])
                 ->withInput();
@@ -158,7 +161,7 @@ class WarehouseController extends Controller
 
         $res = $this->api->receiveInboundPo($id, [
             'received_date' => $validated['received_date'] ?? now()->toDateString(),
-            'items' => $filteredItems,
+            'items' => $items,
         ]);
 
         if ($res['ok']) {
@@ -274,11 +277,13 @@ class WarehouseController extends Controller
     {
         $validated = $request->validate([
             'received' => ['required', 'array', 'min:1'],
-            'received.*' => ['required', 'numeric', 'min:0'],
+            'received.*' => ['required', 'integer', 'min:0'],
             'receive_notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $res = $this->api->receiveTransfer($id, $validated['received'], $validated['receive_notes'] ?? null);
+        $received = array_map('intval', $validated['received']);
+
+        $res = $this->api->receiveTransfer($id, $received, $validated['receive_notes'] ?? null);
 
         if ($res['ok']) {
             return redirect()->route('transfers')
